@@ -51,7 +51,7 @@ def jetson_is_authorized() -> bool:
 
 
 def admin_is_authorized() -> bool:
-    return session.get("admin") is True
+    return not os.environ.get("ADMIN_CODE") or session.get("admin") is True
 
 
 def get_local_predictor():
@@ -250,7 +250,8 @@ def training_data():
 
 @app.get("/")
 def index():
-    return send_from_directory(app.static_folder, "game.html")
+    page = "game.html" if os.environ.get("ADMIN_CODE") else "index.html"
+    return send_from_directory(app.static_folder, page)
 
 
 @app.get("/collect")
