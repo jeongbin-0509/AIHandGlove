@@ -41,6 +41,24 @@ let framesThisSecond = 0;
 const graph = [];
 const sessionId = `web_${new Date().toISOString().replace(/[:.]/g, "-")}`;
 
+function isValidParticipantId(value) {
+  return /^[a-zA-Z0-9_-]{2,40}$/.test(String(value || "").trim());
+}
+
+function repairQueuedParticipantIds() {
+  const replacement = participantId.value.trim();
+  if (!isValidParticipantId(replacement)) return 0;
+  let repaired = 0;
+  uploadQueue.forEach(sample => {
+    if (!isValidParticipantId(sample.participantId)) {
+      sample.participantId = replacement;
+      repaired += 1;
+    }
+  });
+  if (repaired) persistUploadQueue();
+  return repaired;
+}
+
 async function loadLabels() {
   const response = await fetch("/api/labels");
   const { labels } = await response.json();
@@ -196,6 +214,10 @@ async function flushUploadQueue() {
   let retryDelay = 100;
 
   try {
+    const repaired = repairQueuedParticipantIds();
+    if (repaired) {
+      message.textContent = `잘못된 참가자 ID가 있던 대기 데이터 ${repaired}개를 ${participantId.value.trim()}(으)로 수정했습니다.`;
+    }
     while (uploadQueue.length > 0) {
       const response = await fetch("/api/samples", {
         method: "POST",
