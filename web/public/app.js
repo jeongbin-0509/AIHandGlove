@@ -212,6 +212,7 @@ async function flushUploadQueue() {
   if (uploading || uploadQueue.length === 0) return;
   uploading = true;
   let retryDelay = 100;
+  let forcedIdRepairAttempted = false;
 
   try {
     const repaired = repairQueuedParticipantIds();
@@ -225,6 +226,19 @@ async function flushUploadQueue() {
         body: JSON.stringify(uploadQueue[0])
       });
       const result = await response.json();
+      if (
+        response.status === 400
+        && String(result.error || "").includes("참가자 ID")
+        && isValidParticipantId(participantId.value)
+        && !forcedIdRepairAttempted
+      ) {
+        const replacement = participantId.value.trim();
+        uploadQueue.forEach(sample => { sample.participantId = replacement; });
+        persistUploadQueue();
+        forcedIdRepairAttempted = true;
+        message.textContent = `대기 데이터 ${uploadQueue.length}개의 참가자 ID를 ${replacement}(으)로 복구해 다시 전송합니다.`;
+        continue;
+      }
       if (!response.ok) throw new Error(result.error || "서버 전송 실패");
       uploadQueue.shift();
       persistUploadQueue();
