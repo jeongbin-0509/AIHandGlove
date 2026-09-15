@@ -29,6 +29,19 @@ let gloveConnected = false;
 let sensorWindow = [];
 let framesSinceInference = 0;
 let inferencePending = false;
+const isLocalMode = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+
+fetch("/api/admin/status", { cache: "no-store" })
+  .then(response => response.json())
+  .then(result => { adminButton.hidden = !result.configured; })
+  .catch(() => { adminButton.hidden = true; });
+
+if (!isLocalMode) {
+  gloveButton.hidden = true;
+  startButton.disabled = true;
+  feedback.textContent = "Jetson 추론 서버를 연결하고 게임을 시작하세요.";
+  recognition.textContent = "Jetson 인식 대기 중";
+}
 
 adminButton.addEventListener("click", async () => {
   const response = await fetch("/api/admin/status", { cache: "no-store" });
@@ -151,7 +164,7 @@ function chooseNext() {
   promptText.textContent = target;
   feedback.textContent = "수어를 보여주세요!";
   feedback.className = "feedback";
-  recognition.textContent = "Jetson 인식 대기 중";
+  recognition.textContent = isLocalMode ? "로컬 AI 인식 대기 중" : "Jetson 인식 대기 중";
   confidenceBar.style.width = "0%";
   accepting = true;
 }
@@ -220,12 +233,13 @@ fetch("/api/sample-counts", { cache: "no-store" })
     labels = Object.entries(result.counts)
       .filter(([label, count]) => label !== "none" && count >= 20)
       .map(([label]) => label);
+    if (!isLocalMode && labels.length >= 2) startButton.disabled = false;
   })
   .catch(() => { feedback.textContent = "수어 목록을 불러오지 못했습니다."; });
 
 const socket = io({ transports: ["websocket", "polling"] });
 socket.on("connect", () => {
-  connection.textContent = location.hostname === "127.0.0.1" || location.hostname === "localhost" ? "로컬 AI 준비" : "게임 서버 연결됨";
+  connection.textContent = isLocalMode ? "로컬 AI 준비" : "게임 서버 연결됨";
   connection.classList.add("online");
 });
 socket.on("disconnect", () => {

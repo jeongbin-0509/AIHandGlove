@@ -76,7 +76,10 @@ def health():
 
 @app.get("/api/admin/status")
 def admin_status():
-    return jsonify(authenticated=admin_is_authorized())
+    return jsonify(
+        authenticated=admin_is_authorized(),
+        configured=bool(os.environ.get("ADMIN_CODE")),
+    )
 
 
 @app.post("/api/admin/login")

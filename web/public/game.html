@@ -5,13 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="AIHandGlove 실시간 수어 맞추기 게임" />
     <title>AIHandGlove 수어 맞추기</title>
-    <link rel="stylesheet" href="/game.css" />
+    <link rel="stylesheet" href="/game.css?v=20260915-game" />
   </head>
   <body>
     <main>
       <header>
         <a class="brand" href="/">AG</a>
         <div><strong>수어 맞추기</strong><span>AIHandGlove</span></div>
+        <a class="collector-link" href="/collect">데이터 수집</a>
         <button id="adminButton" class="admin-button" type="button">관리자</button>
         <span id="connection" class="connection">서버 연결 중</span>
       </header>
@@ -28,7 +29,7 @@
           <h1 id="prompt">준비됐나요?</h1>
           <div id="feedback" class="feedback">장갑을 착용하고 시작을 눌러주세요.</div>
           <div class="confidence"><span id="confidenceBar"></span></div>
-          <p id="recognition">Jetson 인식 대기 중</p>
+          <p id="recognition">추론 결과 대기 중</p>
         </div>
 
         <div class="actions">
@@ -39,7 +40,7 @@
 
       <section class="howto">
         <strong>게임 방법</strong>
-        <span>45초 동안 화면에 나온 수어를 표현하세요. Jetson의 예측 신뢰도가 70% 이상이고 정답과 일치하면 점수와 콤보가 올라갑니다.</span>
+        <span>45초 동안 화면에 나온 수어를 표현하세요. AI의 예측 신뢰도가 70% 이상이고 정답과 일치하면 점수와 콤보가 올라갑니다.</span>
       </section>
     </main>
 
@@ -57,6 +58,6 @@
     </dialog>
 
     <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
-    <script src="/game.js"></script>
+    <script src="/game.js?v=20260915-game"></script>
   </body>
 </html>

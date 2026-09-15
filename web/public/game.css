@@ -7,6 +7,8 @@ header { height:78px; display:flex; align-items:center; gap:12px; border-bottom:
 header div { display:flex; flex-direction:column; line-height:1.25; } header div span { color:var(--muted); font-size:.8rem; }
 .connection { margin-left:auto; padding:8px 13px; color:var(--muted); border:1px solid var(--line); border-radius:99px; font-size:.82rem; }
 .connection.online { color:var(--mint); border-color:#3e836a; background:#10271f; }
+.collector-link { margin-left:auto; padding:8px 13px; color:var(--mint); border:1px solid #3e836a; border-radius:99px; background:#10271f; font-size:.82rem; font-weight:800; text-decoration:none; }
+.collector-link + .admin-button { margin-left:0; }
 .admin-button { margin-left:auto; padding:8px 13px; color:var(--muted); border:1px solid var(--line); border-radius:99px; background:#0b1714; cursor:pointer; }
 .admin-button + .connection { margin-left:0; }
 .game-board { position:relative; min-height:620px; margin-top:28px; padding:24px; display:flex; flex-direction:column; align-items:center; border:1px solid var(--line); border-radius:28px; background:linear-gradient(145deg,#10231dcc,#08120fee); box-shadow:0 30px 80px #0008; overflow:hidden; }

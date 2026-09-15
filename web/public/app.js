@@ -22,10 +22,16 @@ const chartGroups = [
   { canvas: document.querySelector("#gyroCanvas"), legend: document.querySelector("#gyroLegend"), indexes: [8, 9, 10], labels: ["X", "Y", "Z"], colors: ["#5bd7ff", "#ffad66", "#ff6b6b"], digits: 1 }
 ];
 
-document.querySelector("#logoutButton").addEventListener("click", async () => {
+const logoutButton = document.querySelector("#logoutButton");
+logoutButton.addEventListener("click", async () => {
   await fetch("/api/admin/logout", { method: "POST" });
   location.href = "/";
 });
+
+fetch("/api/admin/status", { cache: "no-store" })
+  .then(response => response.json())
+  .then(result => { logoutButton.hidden = !result.configured; })
+  .catch(() => { logoutButton.hidden = true; });
 
 let port;
 let reader;
