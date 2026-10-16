@@ -9,6 +9,8 @@ constexpr uint8_t IMU_SDA_PIN = 21;
 constexpr uint8_t IMU_SCL_PIN = 22;
 constexpr uint32_t SERIAL_BAUD_RATE = 115200;
 constexpr uint32_t SAMPLE_INTERVAL_MS = 50; // 20 Hz
+constexpr uint32_t IMU_RETRY_INTERVAL_MS = 2000;
+constexpr uint32_t IMU_DATA_TIMEOUT_MS = 3000;
 constexpr uint8_t FLEX_AVERAGE_SAMPLES = 8;
 
 enum OutputMode {
@@ -30,18 +32,32 @@ struct SensorData {
 ICM_20948_I2C imu;
 bool imuReady = false;
 uint32_t previousSampleTime = 0;
+uint32_t lastImuRetryTime = 0;
+uint32_t lastImuDataTime = 0;
 float lastAcc[3] = {0.0f, 0.0f, 0.0f};
 float lastGyro[3] = {0.0f, 0.0f, 0.0f};
 
 bool beginImu() {
   Wire.begin(IMU_SDA_PIN, IMU_SCL_PIN);
-  Wire.setClock(400000);
+  // 일부 ICM-20948 V2 보드는 전원 인가 직후 400 kHz에서 초기화가
+  // 불안정하므로 표준 100 kHz로 시작하고 여러 번 재시도한다.
+  Wire.setClock(100000);
 
-  imu.begin(Wire, 1); // 0x69
-  if (imu.status == ICM_20948_Stat_Ok) return true;
+  for (uint8_t attempt = 0; attempt < 5; attempt++) {
+    imu.begin(Wire, 1); // AD0 HIGH: 0x69
+    if (imu.status == ICM_20948_Stat_Ok) {
+      lastImuDataTime = millis();
+      return true;
+    }
 
-  imu.begin(Wire, 0); // 0x68
-  return imu.status == ICM_20948_Stat_Ok;
+    imu.begin(Wire, 0); // AD0 LOW: 0x68
+    if (imu.status == ICM_20948_Stat_Ok) {
+      lastImuDataTime = millis();
+      return true;
+    }
+    delay(100);
+  }
+  return false;
 }
 
 uint16_t readFlexAverage(uint8_t pin) {
@@ -54,6 +70,13 @@ uint16_t readFlexAverage(uint8_t pin) {
 }
 
 void readImu(SensorData &data) {
+  const uint32_t now = millis();
+  if (!imuReady && now - lastImuRetryTime >= IMU_RETRY_INTERVAL_MS) {
+    lastImuRetryTime = now;
+    imuReady = beginImu();
+    Serial.println(imuReady ? "# ICM20948_RECONNECTED" : "# ICM20948_RETRY_FAILED");
+  }
+
   // 새 프레임이 없는 순간에는 0 대신 직전 정상값을 유지한다.
   if (imuReady && imu.dataReady()) {
     imu.getAGMT();
@@ -63,6 +86,10 @@ void readImu(SensorData &data) {
     lastGyro[0] = imu.gyrX(); // dps
     lastGyro[1] = imu.gyrY();
     lastGyro[2] = imu.gyrZ();
+    lastImuDataTime = now;
+  } else if (imuReady && now - lastImuDataTime >= IMU_DATA_TIMEOUT_MS) {
+    imuReady = false;
+    Serial.println("# ICM20948_DATA_TIMEOUT");
   }
 
   for (uint8_t axis = 0; axis < 3; axis++) {
@@ -142,8 +169,8 @@ void setup() {
   }
 
   imuReady = beginImu();
+  Serial.println(imuReady ? "# ICM20948_READY" : "# ICM20948_NOT_FOUND");
   if (OUTPUT_MODE == JSON_DATA) {
-    Serial.println(imuReady ? "# ICM20948_READY" : "# ICM20948_NOT_FOUND");
     Serial.println("# SIGN_GLOVE_READY");
   }
 }
