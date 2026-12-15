@@ -1,5 +1,6 @@
 import os
 import re
+import math
 import hashlib
 import secrets
 import sys
@@ -27,6 +28,15 @@ app.config.update(
 socketio = SocketIO(app, cors_allowed_origins=[], async_mode="threading")
 
 LABELS = ["안녕하세요", "감사합니다", "사랑해요", "미안합니다", "괜찮아요", "none"]
+SKILL_LABELS = ["올리기", "내리기", "찌르기", "배기"]
+
+def collection_dataset():
+    """Separate routes select the table; clients cannot supply arbitrary table names."""
+    if request.path.startswith("/api/skills/"):
+        return SKILL_LABELS, "skill_samples"
+    return LABELS, "glove_samples"
+
+
 PARTICIPANT_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{2,40}$")
 recent_predictions: deque[dict] = deque(maxlen=20)
 JETSON_TOKEN_SHA256 = "3aec97c7a25acaceefb3f9b5d7a6c1f75259a32cecc187a37cba77aaf45f619b"
@@ -101,20 +111,23 @@ def admin_logout():
     return jsonify(ok=True)
 
 
+@app.get("/api/skills/labels")
 @app.get("/api/labels")
 def get_labels():
-    return jsonify(labels=LABELS)
+    return jsonify(labels=collection_dataset()[0])
 
 
+@app.get("/api/skills/sample-counts")
 @app.get("/api/sample-counts")
 def sample_counts():
     if supabase is None:
         return jsonify(error="Supabase 환경 변수가 설정되지 않았습니다."), 503
     try:
         counts = {}
-        for label in LABELS:
+        labels, _ = collection_dataset()
+        for label in labels:
             result = (
-                supabase.table("glove_samples")
+                supabase.table(collection_dataset()[1])
                 .select("id", count="exact")
                 .eq("label", label)
                 .limit(1)
@@ -124,7 +137,7 @@ def sample_counts():
         return jsonify(counts=counts, total=sum(counts.values()))
     except Exception:
         app.logger.exception("Supabase sample count query failed")
-        return jsonify(error="수어별 수집량을 가져오지 못했습니다."), 500
+        return jsonify(error="동작별 수집량을 가져오지 못했습니다."), 500
 
 
 @app.get("/api/predictions/latest")
@@ -182,6 +195,7 @@ def local_inference():
         return jsonify(error="로컬 AI 추론에 실패했습니다."), 500
 
 
+@app.post("/api/skills/samples")
 @app.post("/api/samples")
 def save_sample():
     if not admin_is_authorized():
@@ -190,6 +204,8 @@ def save_sample():
         return jsonify(error="Supabase 환경 변수가 설정되지 않았습니다."), 503
 
     body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        return jsonify(error="JSON 객체가 필요합니다."), 400
     sequence = body.get("sequence")
     participant_id = body.get("participantId", "")
 
@@ -199,14 +215,14 @@ def save_sample():
         and all(
             isinstance(frame, list)
             and len(frame) == 11
-            and all(isinstance(value, (int, float)) for value in frame)
+            and all(type(value) in (int, float) and math.isfinite(value) for value in frame)
             for frame in sequence
         )
     )
 
-    if body.get("label") not in LABELS or not valid_sequence:
+    if body.get("label") not in collection_dataset()[0] or not valid_sequence:
         return jsonify(error="라벨 또는 센서 시퀀스 형식이 올바르지 않습니다."), 400
-    if not PARTICIPANT_PATTERN.fullmatch(participant_id):
+    if not isinstance(participant_id, str) or not PARTICIPANT_PATTERN.fullmatch(participant_id):
         return jsonify(error="참가자 ID 형식이 올바르지 않습니다."), 400
 
     record = {
@@ -222,13 +238,14 @@ def save_sample():
     }
 
     try:
-        result = supabase.table("glove_samples").insert(record).execute()
+        result = supabase.table(collection_dataset()[1]).insert(record).execute()
         return jsonify(id=result.data[0]["id"]), 201
     except Exception:
         app.logger.exception("Supabase sample insert failed")
         return jsonify(error="샘플 저장에 실패했습니다."), 500
 
 
+@app.get("/api/skills/training-data")
 @app.get("/api/training-data")
 def training_data():
     if supabase is None:
@@ -238,8 +255,8 @@ def training_data():
 
     try:
         result = (
-            supabase.table("glove_samples")
-            .select("id,participant_id,session_id,label,feature_names,sequence,created_at")
+            supabase.table(collection_dataset()[1])
+            .select("id,participant_id,session_id,label,sample_rate_hz,sequence_length,feature_names,sequence,status,created_at")
             .eq("status", "approved")
             .order("created_at")
             .limit(5000)
@@ -262,6 +279,15 @@ def collect():
     if not admin_is_authorized():
         return redirect(url_for("index"))
     return send_from_directory(app.static_folder, "index.html")
+
+
+@app.get("/collect/skills")
+def collect_skills():
+    if not admin_is_authorized():
+        return redirect(url_for("index"))
+    html = (BASE_DIR / "public" / "index.html").read_text()
+    html = html.replace("수어", "스킬 동작").replace("기존 스킬 동작 수집", "기존 수어 수집")
+    return html.replace("</head>", '<script>window.COLLECTION_KIND = "skills";</script></head>')
 
 
 @app.get("/index.html")

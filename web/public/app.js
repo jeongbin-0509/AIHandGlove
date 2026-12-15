@@ -1,3 +1,6 @@
+const SKILL_COLLECTION = window.COLLECTION_KIND === "skills";
+const COLLECTION_API = SKILL_COLLECTION ? "/api/skills" : "/api";
+const MOTION_NAME = SKILL_COLLECTION ? "스킬 동작" : "수어";
 const FEATURES = ["flex_thumb", "flex_index", "flex_middle", "flex_ring", "flex_little", "acc_x", "acc_y", "acc_z", "gyro_x", "gyro_y", "gyro_z"];
 const connectButton = document.querySelector("#connectButton");
 const recordButton = document.querySelector("#recordButton");
@@ -41,7 +44,7 @@ let capture = [];
 let pendingSample = null;
 let saved = 0;
 let uploading = false;
-const UPLOAD_QUEUE_KEY = "aihandglove_upload_queue_v1";
+const UPLOAD_QUEUE_KEY = SKILL_COLLECTION ? "aihandglove_skill_upload_queue_v1" : "aihandglove_upload_queue_v1";
 let uploadQueue = loadUploadQueue();
 let framesThisSecond = 0;
 const graph = [];
@@ -66,13 +69,13 @@ function repairQueuedParticipantIds() {
 }
 
 async function loadLabels() {
-  const response = await fetch("/api/labels");
+  const response = await fetch(COLLECTION_API + "/labels");
   const { labels } = await response.json();
   labelSelect.innerHTML = labels.map(label => `<option value="${label}">${label}</option>`).join("");
 }
 
 async function loadSampleCounts() {
-  const response = await fetch("/api/sample-counts", { cache: "no-store" });
+  const response = await fetch(COLLECTION_API + "/sample-counts", { cache: "no-store" });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "수집량 조회 실패");
   const maximum = Math.max(...Object.values(result.counts), 1);
@@ -98,7 +101,7 @@ function parseSensorLine(line) {
     line.split(/\s+/).map(item => item.split(":"))
   );
   const plotterKeys = ["thumb", "index", "middle", "ring", "little", "accX", "accY", "accZ", "gyroX", "gyroY", "gyroZ"];
-  const frame = plotterKeys.map(key => Number(entries[key]));
+  const frame = plotterKeys.map(key => Number(entries[key] ?? entries["raw_" + key]));
   return frame.length === 11 && frame.every(Number.isFinite) ? frame : null;
 }
 
@@ -139,7 +142,7 @@ connectButton.addEventListener("click", async () => {
     connectButton.textContent = "장갑 연결 완료";
     connectButton.disabled = true;
     recordButton.disabled = false;
-    message.textContent = "수어를 선택하고 동작 기록을 시작하세요.";
+    message.textContent = `${MOTION_NAME}을 선택하고 동작 기록을 시작하세요.`;
     readSerial();
     setTimeout(() => {
       if (connected && graph.length === 0) {
@@ -226,7 +229,7 @@ async function flushUploadQueue() {
       message.textContent = `잘못된 참가자 ID가 있던 대기 데이터 ${repaired}개를 ${participantId.value.trim()}(으)로 수정했습니다.`;
     }
     while (uploadQueue.length > 0) {
-      const response = await fetch("/api/samples", {
+      const response = await fetch(COLLECTION_API + "/samples", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(uploadQueue[0])
@@ -342,7 +345,7 @@ function initializeLegends() {
 
 setInterval(() => { frameRate.textContent = `${framesThisSecond} Hz`; framesThisSecond = 0; }, 1000);
 document.querySelector("#supportNotice").textContent = "serial" in navigator ? "Chrome · Edge · 115200 baud" : "Chrome 또는 Edge가 필요합니다.";
-loadLabels().catch(() => { message.textContent = "서버에서 수어 목록을 가져오지 못했습니다."; });
+loadLabels().catch(() => { message.textContent = `서버에서 ${MOTION_NAME} 목록을 가져오지 못했습니다.`; });
 loadSampleCounts().catch(error => { labelCounts.innerHTML = `<p>${error.message}</p>`; });
 initializeLegends();
 updateUploadStatus();
@@ -351,8 +354,8 @@ flushUploadQueue();
 if (document.modelContext?.registerTool) {
   document.modelContext.registerTool({
     name: "configure_glove_collection",
-    title: "수어 수집 설정",
-    description: "화면에서 수집할 수어와 익명 참가자 ID를 설정합니다.",
+    title: `${MOTION_NAME} 수집 설정`,
+    description: `화면에서 수집할 ${MOTION_NAME}과 익명 참가자 ID를 설정합니다.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -365,7 +368,7 @@ if (document.modelContext?.registerTool) {
     annotations: { readOnlyHint: false, untrustedContentHint: false },
     execute({ label, participantId: requestedParticipantId }) {
       const option = [...labelSelect.options].find(item => item.value === label);
-      if (!option) throw new Error("지원하지 않는 수어 라벨입니다.");
+      if (!option) throw new Error(`지원하지 않는 ${MOTION_NAME} 라벨입니다.`);
       if (!/^[a-zA-Z0-9_-]{2,40}$/.test(requestedParticipantId)) {
         throw new Error("참가자 ID 형식이 올바르지 않습니다.");
       }
