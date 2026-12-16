@@ -39,6 +39,7 @@ async function check(skills) {
   assert(calls.some(c=>c.url===(skills?'/api/skills/labels':'/api/labels')));
   // A frame split across USB reads is reconstructed; a stream error enables reconnect.
   vm.runInContext(`
+    drawGraph = () => {};
     window.testReads = 0; window.testClosed = false; window.testReleased = false;
     port = {readable:{getReader(){return {
       async read(){
