@@ -28,7 +28,7 @@ app.config.update(
 socketio = SocketIO(app, cors_allowed_origins=[], async_mode="threading")
 
 LABELS = ["안녕하세요", "감사합니다", "사랑해요", "미안합니다", "괜찮아요", "none"]
-SKILL_LABELS = ["올리기", "내리기", "찌르기", "배기"]
+SKILL_LABELS = ["올리기", "내리기", "찌르기", "베기", "none"]
 
 def collection_dataset():
     """Separate routes select the table; clients cannot supply arbitrary table names."""
@@ -206,6 +206,9 @@ def save_sample():
     body = request.get_json(silent=True) or {}
     if not isinstance(body, dict):
         return jsonify(error="JSON 객체가 필요합니다."), 400
+    # Accept queued samples from the previous spelling without storing it.
+    if collection_dataset()[1] == "skill_samples" and body.get("label") == "배기":
+        body["label"] = "베기"
     sequence = body.get("sequence")
     participant_id = body.get("participantId", "")
 

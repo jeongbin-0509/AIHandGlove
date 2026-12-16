@@ -35,9 +35,9 @@ class SkillCollectionTests(unittest.TestCase):
             with self.client.session_transaction() as session: session.clear()
             self.assertEqual(self.client.get('/collect/skills').status_code, 200)
 
-    def test_exact_four_labels_and_old_labels_preserved(self):
+    def test_exact_five_labels_and_old_labels_preserved(self):
         self.assertEqual(self.client.get('/api/skills/labels').json['labels'],
-                         ['올리기','내리기','찌르기','배기'])
+                         ['올리기','내리기','찌르기','베기','none'])
         self.assertIn('안녕하세요', self.client.get('/api/labels').json['labels'])
 
     def test_each_skill_goes_only_to_new_table(self):
@@ -52,9 +52,14 @@ class SkillCollectionTests(unittest.TestCase):
             self.assertEqual(row['sample_rate_hz'], 20)
             self.assertEqual(row['sequence_length'], 40)
 
+    def test_queued_old_spelling_is_saved_as_begi(self):
+        response = self.client.post('/api/skills/samples', json=self.sample('배기'))
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(self.query.insert.call_args.args[0]['label'], '베기')
+
     def test_cross_dataset_labels_rejected(self):
-        for route,label in [('/api/skills/samples','안녕하세요'),('/api/skills/samples','none'),
-                            ('/api/skills/samples','베기'),('/api/samples','올리기')]:
+        for route,label in [('/api/skills/samples','안녕하세요'),('/api/skills/samples','unknown'),
+                            ('/api/samples','베기'),('/api/samples','올리기')]:
             self.assertEqual(self.client.post(route,json=self.sample(label)).status_code,400)
         self.db.table.assert_not_called()
         self.assertEqual(self.client.post('/api/samples',json=self.sample('안녕하세요')).status_code,201)

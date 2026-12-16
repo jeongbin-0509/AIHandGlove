@@ -21,7 +21,7 @@ async function check(skills) {
     setTimeout(){},clearTimeout(){},setInterval(){},requestAnimationFrame(){},TextDecoder,TextEncoder,console,location:{},
     fetch:async (url,options={})=>{
       calls.push({url,options});
-      return {ok:true,status:200,json:async()=>url.endsWith('/labels')?{labels:skills?['올리기','내리기','찌르기','배기']:['안녕하세요']}:url.endsWith('/sample-counts')?{counts:{},total:0}:url.endsWith('/status')?{configured:false}:{id:'test'}};
+      return {ok:true,status:200,json:async()=>url.endsWith('/labels')?{labels:skills?['올리기','내리기','찌르기','베기','none']:['안녕하세요']}:url.endsWith('/sample-counts')?{counts:{},total:0}:url.endsWith('/status')?{configured:false}:{id:'test'}};
     }
   };
   vm.createContext(context);vm.runInContext(source,context);
