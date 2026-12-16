@@ -18,7 +18,7 @@ async function check(skills) {
   const calls=[];
   const context={window:{COLLECTION_KIND:skills?'skills':undefined},document:{querySelector:select},
     navigator:{},localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,v)=>storage.set(key,v)},
-    setTimeout(){},setInterval(){},requestAnimationFrame(){},console,location:{},
+    setTimeout(){},clearTimeout(){},setInterval(){},requestAnimationFrame(){},TextDecoder,TextEncoder,console,location:{},
     fetch:async (url,options={})=>{
       calls.push({url,options});
       return {ok:true,status:200,json:async()=>url.endsWith('/labels')?{labels:skills?['올리기','내리기','찌르기','배기']:['안녕하세요']}:url.endsWith('/sample-counts')?{counts:{},total:0}:url.endsWith('/status')?{configured:false}:{id:'test'}};
@@ -37,5 +37,26 @@ async function check(skills) {
   assert.equal(posts[0].url,skills?'/api/skills/samples':'/api/samples');
   if (skills) assert.equal(storage.get('aihandglove_upload_queue_v1'),original);
   assert(calls.some(c=>c.url===(skills?'/api/skills/labels':'/api/labels')));
+  // A frame split across USB reads is reconstructed; a stream error enables reconnect.
+  vm.runInContext(`
+    window.testReads = 0; window.testClosed = false; window.testReleased = false;
+    port = {readable:{getReader(){return {
+      async read(){
+        window.testReads++;
+        if(window.testReads===1)return {done:false,value:new TextEncoder().encode('thumb:1 index:2 middle:3 ring:4 little:5 accX:6 ')};
+        if(window.testReads===2)return {done:false,value:new TextEncoder().encode('accY:7 accZ:8 gyroX:9 gyroY:10 gyroZ:11\\n')};
+        throw new Error('device disconnected');
+      },releaseLock(){window.testReleased=true;}
+    }}},async close(){window.testClosed=true;}};
+    connected=true;
+  `,context);
+  await vm.runInContext('readSerial()',context);
+  assert.equal(vm.runInContext('graph.length',context),1);
+  assert.equal(select('#connectButton').disabled,false);
+  assert.equal(select('#recordButton').disabled,true);
+  assert.match(select('#message').textContent,/device disconnected/);
+  assert.equal(context.window.testClosed,true);
+  assert.equal(context.window.testReleased,true);
+
 }
 (async()=>{await check(true);await check(false);console.log('PASS: separate queues/endpoints, saved upload, raw sensor format and invalid input');})().catch(error=>{console.error(error);process.exitCode=1});

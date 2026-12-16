@@ -106,26 +106,62 @@ function parseSensorLine(line) {
 }
 
 async function readSerial() {
-  const decoder = new TextDecoderStream();
-  port.readable.pipeTo(decoder.writable).catch(() => {});
-  reader = decoder.readable.getReader();
+  // Read bytes directly so a failed decoding pipe cannot silently strand the UI.
+  const decoder = new TextDecoder();
   let buffer = "";
+  let receivedBytes = 0;
+  let receivedFrames = 0;
+  let failure = "";
+  const startupTimer = setTimeout(() => {
+    if (connected && receivedFrames === 0) {
+      message.textContent = receivedBytes
+        ? "데이터는 들어오지만 11개 센서 형식을 확인하지 못했어요. 장갑 출력을 확인해 주세요."
+        : "장갑의 시작 신호를 기다리고 있어요. 값이 계속 없으면 USB를 다시 연결해 주세요.";
+    }
+  }, 5000);
   try {
+    if (!port.readable) throw new Error("데이터 수신 통로가 열리지 않았습니다.");
+    reader = port.readable.getReader();
     while (connected) {
       const { value, done } = await reader.read();
       if (done) break;
-      buffer += value;
+      receivedBytes += value.byteLength;
+      buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n");
       buffer = lines.pop();
+      // Discard an incomplete malformed line rather than growing indefinitely.
+      if (buffer.length > 16384) buffer = "";
       for (const line of lines) {
         const frame = parseSensorLine(line.trim());
         if (!frame) continue;
+        receivedFrames += 1;
         framesThisSecond += 1;
+        if (receivedFrames === 1) {
+          clearTimeout(startupTimer);
+          message.textContent = "센서 수신 중 · 동작을 선택하고 기록을 시작하세요.";
+          recordButton.disabled = false;
+        }
         addGraphPoint(frame);
         if (recording && capture.length < 40) capture.push(frame);
       }
     }
-  } finally { reader?.releaseLock(); }
+  } catch (error) {
+    failure = error.message || String(error);
+  } finally {
+    clearTimeout(startupTimer);
+    connected = false;
+    reader?.releaseLock();
+    reader = null;
+    try { await port.close(); } catch {}
+    badge.textContent = "장갑 연결 끊김";
+    badge.classList.remove("connected");
+    connectButton.disabled = false;
+    connectButton.textContent = "USB 장갑 다시 연결";
+    recordButton.disabled = true;
+    message.textContent = failure
+      ? `센서 수신이 중단됐어요: ${failure} · USB 장갑 다시 연결을 눌러주세요.`
+      : "센서 연결이 종료됐어요. USB 장갑 다시 연결을 눌러주세요.";
+  }
 }
 
 connectButton.addEventListener("click", async () => {
@@ -135,21 +171,24 @@ connectButton.addEventListener("click", async () => {
   }
   try {
     port = await navigator.serial.requestPort();
-    await port.open({ baudRate: 115200 });
+    await port.open({ baudRate: 115200, flowControl: "none" });
+    // CP210x/ESP32 reset/boot lines must not hold the board in reset.
+    if (port.getInfo().usbVendorId === 0x10c4) {
+      await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+    }
     connected = true;
     badge.textContent = "장갑 연결됨";
     badge.classList.add("connected");
     connectButton.textContent = "장갑 연결 완료";
     connectButton.disabled = true;
-    recordButton.disabled = false;
-    message.textContent = `${MOTION_NAME}을 선택하고 동작 기록을 시작하세요.`;
+    recordButton.disabled = true;
+    message.textContent = "장갑 연결 완료 · 센서 시작을 기다리고 있어요.";
     readSerial();
-    setTimeout(() => {
-      if (connected && graph.length === 0) {
-        message.textContent = "센서값이 없습니다. ESP32 연결과 115200 baud 출력을 확인해 주세요.";
-      }
-    }, 3000);
+
   } catch (error) {
+    try { await port?.close(); } catch {}
+    connected = false;
+    connectButton.disabled = false;
     message.textContent = `연결하지 못했습니다: ${error.message}`;
   }
 });
